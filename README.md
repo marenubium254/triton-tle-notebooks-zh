@@ -1,8 +1,17 @@
 # Triton 与 TLE 中文实战教程
 
-用 26 份可运行的 Jupyter Notebook 学习 GPU 编程。每一课从小张量出发，跟踪数据读写或调度过程，最后用两道练习检查理解。适合熟悉 Python 和 PyTorch、第一次写 Triton kernel 的读者。
+**简体中文** · [English](README.en.md)　｜　[课程目录](#lessons) · [安装与运行](#setup)
 
-**从哪里开始**
+一个 Triton program 读写了哪些元素？把五个 kernel 融合成一个，省下的访存能换来多少速度？这套 **26 课中文 Jupyter 教程**从小张量出发，带你用 TritonViz 追踪数据，再用 GPU 实测检验优化效果。适合会用 Python 和 PyTorch、准备自己写 GPU kernel 的读者。
+
+## 项目亮点
+
+- **逐个 program 查看访存。** 9 课提供 TritonViz 交互入口。以向量加法为例，把块大小从 4 改到 8，观察同一个 `pid` 负责的下标如何变化，以及尾块的 `mask` 挡住了哪些读写。
+- **用实测判断优化是否有效。** 10 课保存了 CUDA 计时对照。你既能看到 Softmax 融合后耗时下降，也能在 Persistent Matmul 中看到持久化调度在某些配置下反而更慢。
+- **用边界用例检查理解。** 每课两道练习，共 52 道，包含自检和折叠答案。试着让 Softmax 正确处理全负输入，或让 MoE 对齐逻辑兼顾零路由的专家。
+- **单机也能学多卡通信。** 在 CPU 上逐步观察分片如何在 rank 之间传递、求和与重排，再对照 FlagTree 的 Triton Language Extensions（TLE）源码，理解跨节点实现的同步要求。
+
+## 从哪里开始
 
 - 第一次接触 Triton，可以从 [向量加法](tutorials/01-vector-add-zh.ipynb) 看 program 和 mask，再用 [融合 Softmax](tutorials/02-fused-softmax-zh.ipynb) 追踪中间张量。
 - 想看矩阵计算的调度，可以依次读 [分块矩阵乘法](tutorials/03-matrix-multiplication-zh.ipynb)、[Grouped GEMM](tutorials/08-grouped-gemm-zh.ipynb) 和 [Persistent Matmul](tutorials/09-persistent-matmul-zh.ipynb)。
@@ -14,7 +23,7 @@
 
 ![TritonViz 记录的五个阶段与融合路径。蓝色读取，绿色写入，灰色叉号代表无效位置。](assets/softmax-trace.png)
 
-五阶段的逻辑读写量为 528 字节，融合后为 120 字节。要比较运行时间，请看同一课末尾的大输入 GPU 实测。缓存、指令和 kernel 启动都会影响这个结果。
+这个小样例的逻辑读写量从 **528 字节降到 120 字节**。换成 4096 × 781 的输入，在 RTX 4080 Laptop GPU 上，五阶段版和融合版的中位耗时分别为 **143.87 µs 和 73.73 µs**，加速比约为 **1.95×**。想知道行宽会怎样影响收益，可以在 [Softmax 实验](tutorials/02-fused-softmax-zh.ipynb) 里修改列数重新计时。
 
 <a id="setup"></a>
 
@@ -29,7 +38,7 @@ uv venv --managed-python --python 3.12 .venv
 source .venv/bin/activate
 ```
 
-根据设备选择一条 PyTorch 安装命令。
+根据设备选择下列两条 PyTorch 安装命令中的一条。
 
 ```bash
 # NVIDIA GPU，已验证 CUDA 12.8 版 PyTorch
@@ -50,6 +59,8 @@ python -m jupyterlab --no-browser
 - **TritonViz**　先看内嵌图表，再将 `OPEN_WEB_VIEWER` 设为 `True`。用本机浏览器打开输出链接。切换阶段后重跑该单元并刷新网页。内核关闭时，本地服务随之结束。
 - **GPU 计时**　运行 `nvidia-smi` 并确认 `torch.cuda.is_available()` 为真。启动前执行 `unset TRITON_INTERPRET` 可恢复 GPU 编译模式。保留的计时样例来自 WSL2 上的 RTX 4080 Laptop GPU。
 - **TLE 原生复现**　各课链接到上游脚本，原生命令应在对应的 FlagTree 源码目录和独立环境中执行。集群、跨节点和 NVSHMEM 章节用单进程模型演示数据流。原生复现还取决于硬件架构、编译选项和通信运行时。
+
+<a id="lessons"></a>
 
 ## 课程目录
 
