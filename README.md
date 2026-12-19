@@ -1,6 +1,6 @@
 # Triton 与 TLE 中文实战教程
 
-**简体中文** · [English](README.en.md)　｜　[课程目录](#lessons) · [安装与运行](#setup)
+**简体中文** · [English](README.en.md)　｜　[TLE 简介](#tle) · [课程目录](#lessons) · [安装与运行](#setup)
 
 一个 Triton program 读写了哪些元素？把五个 kernel 融合成一个，省下的访存能换来多少速度？这套 **26 课中文 Jupyter 教程**从小张量出发，带你用 TritonViz 追踪数据，再用 GPU 实测检验优化效果。适合会用 Python 和 PyTorch、准备自己写 GPU kernel 的读者。
 
@@ -9,7 +9,25 @@
 - **逐个 program 查看访存。** 9 课提供 TritonViz 交互入口。以向量加法为例，把块大小从 4 改到 8，观察同一个 `pid` 负责的下标如何变化，以及尾块的 `mask` 挡住了哪些读写。
 - **用实测判断优化是否有效。** 10 课保存了 CUDA 计时对照。你既能看到 Softmax 融合后耗时下降，也能在 Persistent Matmul 中看到持久化调度在某些配置下反而更慢。
 - **用边界用例检查理解。** 每课两道练习，共 52 道，包含自检和折叠答案。试着让 Softmax 正确处理全负输入，或让 MoE 对齐逻辑兼顾零路由的专家。
-- **单机也能学多卡通信。** 在 CPU 上逐步观察分片如何在 rank 之间传递、求和与重排，再对照 FlagTree 的 Triton Language Extensions（TLE）源码，理解跨节点实现的同步要求。
+- **单机也能学多卡通信。** 在 CPU 上逐步观察分片如何在 rank 之间传递、求和与重排，再对照 FlagTree 的 TLE 源码，理解跨节点实现的同步要求。
+
+<a id="tle"></a>
+
+## 什么是 Triton TLE？
+
+**TLE（Triton Language Extensions）是 FlagTree 为 Triton 提供的一组语言扩展。** 写 Triton kernel 时，你通常用 `tl.load`、`tl.dot` 和 `tl.store` 描述一个 program 如何读取、计算和写回一块数据（tile）。当多个线程块或 GPU 需要协作时，TLE 让你进一步指定数据放在哪里、谁能访问，以及何时可以读取或复用缓冲区。
+
+以矩阵乘法 **C = A × B** 为例。两个线程块（CTA）计算 C 中同一组行、不同列的结果时，需要同一块 A。基础实现里，两个 CTA 各自从全局内存加载 A。在 TLE 的 Cluster GEMM 示例里，CTA 0 把 A 放入共享内存，两个 CTA 同步后，通过 `tle.remote` 访问这份数据。这样可以减少重复加载，但也增加了同步和远程读取的开销。你可以在 [Cluster GEMM 课件](tutorials/tle/04-cluster-gemm-zh.ipynb) 中先算出省了多少次读取，再对照 [原生 kernel](https://github.com/flagos-ai/FlagTree/blob/6efe5a03e5053fa273c181ad2b961d042175936d/python/tutorials/tle/04-cluster-gemm.py#L138-L187) 看实现。
+
+| 想解决的问题 | 在上游源码中找什么 | 对应课件 |
+| --- | --- | --- |
+| 加载下一块 KV 时，怎样避免覆盖仍在计算的数据？ | `tle.pipe` 管理缓冲区，生产者提交数据，消费者用完后释放 | [Sparse MLA](tutorials/tle/deepseek_v32/02-sparse-mla-zh.ipynb) |
+| 怎样把本地分片写到另一张 GPU 的正确位置？ | `tle.shard_id` 确定分片位置，`tle.remote` 获取目标 GPU 上的指针 | [节点内 AllGather](tutorials/tle/05-intra-node-allgather-zh.ipynb) |
+| 怎样在 Triton 中调用已有的 CUDA 函数？ | `tle_raw.call_smem` 把共享内存中的 tile 传给外部函数 | [Raw CUDA](tutorials/tle/raw/cuda/03-matrix-multiplication-smem-defered-zh.ipynb) |
+
+**运行提示**　上面四课提供可在 CPU 上运行的模型，方便检查数据流和计算结果。要运行链接中的原生 TLE kernel，请另建与目标硬件匹配的 FlagTree 环境。
+
+FlagTree 按控制粒度将 TLE 分为三层。**TLE-Lite** 给现有 kernel 增加轻量提示，**TLE-Struct** 提供面向特定硬件架构的结构化操作，**TLE-Raw** 允许直接接入 CUDA 等底层代码。详见 [FlagTree TLE 架构文档](https://github.com/flagos-ai/FlagTree/blob/main/tle.md)。
 
 ## 从哪里开始
 

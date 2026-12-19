@@ -1,6 +1,6 @@
 # Hands-on Triton and TLE
 
-[简体中文](README.md) · **English**　|　[Lesson index](#lessons) · [Setup](#setup)
+[简体中文](README.md) · **English**　|　[What is TLE?](#tle) · [Lesson index](#lessons) · [Setup](#setup)
 
 Which elements does a Triton program read and write? How much faster can Softmax run when five kernels become one? Explore these questions in **26 Jupyter notebooks** that pair small, traceable examples with GPU benchmarks. The course assumes familiarity with Python and PyTorch.
 
@@ -11,7 +11,25 @@ Which elements does a Triton program read and write? How much faster can Softmax
 - **Trace individual programs.** Nine lessons include an interactive TritonViz viewer. In Vector Add, change the block size from 4 to 8 and watch which indices the same `pid` handles and which accesses the tail mask suppresses.
 - **Measure the trade-offs.** Ten lessons include recorded CUDA timings. Compare the speedup from fusing Softmax with a Persistent Matmul configuration where the persistent schedule actually took longer.
 - **Test edge cases.** Each lesson has two exercises, for 52 in total, with self-checks and collapsible solutions. Try handling all-negative Softmax inputs or an MoE expert that receives no tokens.
-- **Explore multi-GPU communication on a CPU.** Follow shards as simulated ranks exchange, reduce, and reorder data. Then inspect the linked FlagTree Triton Language Extensions (TLE) code to see where the native implementation needs synchronization.
+- **Explore multi-GPU communication on a CPU.** Follow shards as simulated ranks exchange, reduce, and reorder data. Then inspect the linked FlagTree TLE code to see where the native implementation needs synchronization.
+
+<a id="tle"></a>
+
+## What is Triton TLE?
+
+**TLE (Triton Language Extensions) is a set of extensions to Triton developed in FlagTree.** A typical Triton kernel uses `tl.load`, `tl.dot`, and `tl.store` to describe how one program reads, processes, and writes a tile. When thread blocks or GPUs cooperate, TLE lets you specify where data lives, who can access it, and when a buffer is ready to read or reuse.
+
+Consider **C = A × B**. Two thread blocks (CTAs) computing the same rows of C but different columns need the same tile of A. In the baseline, both CTAs load it from global memory. In the TLE Cluster GEMM example, CTA 0 stages the tile in shared memory. After synchronization, both CTAs access that copy through `tle.remote`. This saves redundant loads at the cost of synchronization and remote access. Count the saved reads in the [Cluster GEMM lesson](tutorials/tle/04-cluster-gemm-zh.ipynb), then follow the data through the [native kernel](https://github.com/flagos-ai/FlagTree/blob/6efe5a03e5053fa273c181ad2b961d042175936d/python/tutorials/tle/04-cluster-gemm.py#L138-L187).
+
+| Question | What to look for in the upstream code | Lesson |
+| --- | --- | --- |
+| How can a producer load the next KV tile without overwriting data still in use? | With `tle.pipe`, the producer commits a stage and consumers release it when finished. | [Sparse MLA](tutorials/tle/deepseek_v32/02-sparse-mla-zh.ipynb) |
+| How does a shard reach the correct position on another GPU? | `tle.shard_id` identifies the source shard and `tle.remote` returns a pointer on the destination GPU. | [Intra-node AllGather](tutorials/tle/05-intra-node-allgather-zh.ipynb) |
+| How can a Triton kernel call an existing CUDA function? | `tle_raw.call_smem` passes tiles in shared memory to an external function. | [Raw CUDA](tutorials/tle/raw/cuda/03-matrix-multiplication-smem-defered-zh.ipynb) |
+
+**Running these examples.** The four lessons above use CPU models to illustrate data movement and check results. To run the native TLE kernels, use a separate FlagTree environment built for your hardware.
+
+FlagTree groups these extensions into three layers. **TLE-Lite** adds lightweight hints to existing kernels, **TLE-Struct** provides structured operations for specific hardware families, and **TLE-Raw** integrates low-level code such as CUDA. See the [FlagTree TLE architecture guide](https://github.com/flagos-ai/FlagTree/blob/main/tle.md).
 
 ## Where to start
 
